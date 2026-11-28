@@ -1,84 +1,99 @@
 * Testify
 
-    Hello from testify!
+  A lightweight Fortran 2018 unit testing library built with ~fpm~.
 
+** Basic usage
 
-    Here's what you can do with it:
-
-
-    Create a test with a meaningful name as follows:
+   Create a test suite with a meaningful name and run assertions:
 
 #+BEGIN_SRC fortran
-     test1 = testify('2 + 3 = 5')
+  use testify_m, only: testify
+
+  type(testify) :: test1, test2, test3, all_tests
+
+  test1 = testify('2 + 3 = 5')
+  call test1%assert(val = 2 + 3, ref = 5)
 #+END_SRC
 
-    Assert as follows:
+   Output:
+
+   ~2 + 3 = 5 =>  PASSED! :)~
+
+   Check cumulative pass/fail status and counts:
 
 #+BEGIN_SRC fortran
-     call test1%assert(val = 2 + 3, ref = 5)
+  test1%get_status()      ! .true. only if every assertion passed
+  test1%get_name()        ! '2 + 3 = 5'
+  test1%get_test_count()  ! 1
+  test1%get_pass_count()  ! 1
+  test1%get_fail_count()  ! 0
 #+END_SRC
 
-    This creates the following output:
+** Floating-point, complex, and tolerance assertions
 
-
-    ~2 + 3 = 5 =>  PASSED! :)~
-
-
-    You can get the status of this test with:
+   Pass an absolute tolerance (~tol~), a relative tolerance (~rtol~), or both.
+   The check passes when ~val == ref~ (including ~+Inf == +Inf~; ~NaN~ always fails) or when
+   ~abs(val - ref) <= tol + rtol*abs(ref)~ (Euclidean modulus for complex values).
+   ~tol~ and ~rtol~ accept any supported real kind and are converted cleanly to the value's precision:
 
 #+BEGIN_SRC fortran
-     test1%get_status()
+  test2 = testify('real arithmetic')
+  call test2%assert(val = 1.0 - 0.9, ref = 0.1, tol = 1.0e-7, msg = 'loose tol')
+  call test2%assert(val = 1.0e8_r64 + 1.0_r64, ref = 1.0e8_r64, rtol = 1.0e-7, msg = 'relative tol')
+  call test2%assert(val = (1.0_r64, 1.0_r64), ref = (1.0_r64, 1.0_r64), tol = 0.0)
 #+END_SRC
 
-    This will return a logical which, in this case, is true.
+   Failed assertions print actionable diagnostics (actual vs. expected values, difference, bound,
+   first failing array subscript, max error, or type/kind/rank/shape mismatch details).
 
+** Multi-rank arrays and boolean helpers
 
-    You can pass in a tolerance for real arithmetic:
+   ~assert~ accepts scalars and arrays of rank 1 through 4 (automatically checking rank and shape
+   before elementwise comparison). Use ~assert_true~ and ~assert_false~ for boolean conditions:
 
 #+BEGIN_SRC fortran
-     test2 = testify('1.0 - 9.0e-1 = 0.1 with tolerance 1.0e-7')
-     call test2%assert(val = 1.0 - 9.0e-1, ref = 0.1, tol = 1.0e-7)
+  call test2%assert(val = matrix_2d, ref = ref_2d, tol = 1.0e-12_r64, msg = '2D matrix')
+  call test2%assert_true(size(matrix_2d) == 4, msg = 'expected size')
+  call test2%assert_false(any(matrix_2d < 0.0_r64), msg = 'non-negative entries')
 #+END_SRC
 
-    This creates the following output:
+** Output options for CI and MPI
 
-
-    ~1.0 - 0.9 = 0.1 with tolerance 1.0e-7 =>  PASSED! :)~
-
-
-    Your turn. Define test3 to do the same as test2 but with a tolerance 1.0e-8.
-
-
-    You should get the following output:
-
-
-    ~1.0 - 0.9 = 0.1 with tolerance 1.0e-8 =>  FAILED! :(~
-
-
-    Instead of an unspecified precision, you can pass in any of the iso_fortran_env precisions.
-
-
-    However, 'assert' will not accept 'val', 'ref', and 'tol' with different precisions.
-
-
-    You can combine individual tests with a '+' operator as follows:
+   Customize ANSI colors, verbosity, and output unit at construction time (all default to
+   colored output of every assertion on ~output_unit~):
 
 #+BEGIN_SRC fortran
-     all_tests = test1 + test2 + test3
+  test3 = testify('ci suite', use_color = .false., only_failures = .true., unit = log_unit)
 #+END_SRC
 
-    Following this you can create a combined report by saying:
+** Composing suites and reporting
+
+   Combine individual tests with ~+~ or the array constructor ~testify([t1, t2, ...])~,
+   then call ~report()~ (or ~stop_on_failure()~ / ~finalize()~ to report and exit with
+   ~error stop 1~ on failure for ~fpm test~ / CI):
 
 #+BEGIN_SRC fortran
-     call all_tests%report
+  all_tests = test1 + test2 + test3
+  call all_tests%report()
+  ! Or for CI / fpm test:
+  call all_tests%stop_on_failure()
 #+END_SRC
 
-    This prints to screen a summary:
+   Example summary output:
 
+#+BEGIN_SRC
+------>
+ Test suite:              2 + 3 = 5; real arithmetic; ci suite
+ Overall status:          PASSED
+ Total number of tests:   6
+ Number of tests passed:  6
+ Number of tests failed:  0
+<------
+#+END_SRC
 
-    #+BEGIN_SRC
-    Total number of tests:        3
-    Number of tests passed:       2
-    Number of tests failed:       1
-    #+END_SRC
+** Building and testing
 
+#+BEGIN_SRC bash
+  fpm test
+  fpm run
+#+END_SRC

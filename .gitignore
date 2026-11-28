@@ -30,3 +30,9 @@
 *.exe
 *.out
 *.app
+
+# fpm build artifacts
+build/
+
+# Generated documentation
+chat.org
